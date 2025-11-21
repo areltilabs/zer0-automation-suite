@@ -1,90 +1,117 @@
-# Tech Stack Document
+# Tech Stack Document for zer0-automation-suite
 
-This document explains the key technologies chosen for the **codeguide-starter** project. It’s written in everyday language so anyone—technical or not—can understand why each tool was picked and how it supports the application.
+This document explains, in everyday language, the technology choices behind the **zer0-automation-suite** starter template. It shows how each piece fits together to give you a secure, fast, and user-friendly foundation for building your Solana-based automation and safety scanner platform.
 
 ## 1. Frontend Technologies
-The frontend is everything the user sees and interacts with. For this project, we’ve used:
 
-- **Next.js (App Router)**
-  - A React framework that makes page routing, server-side rendering, and API routes very simple.
-  - Enhances user experience by pre-rendering pages on the server or at build time, leading to faster initial load.
-- **React 18**
-  - The underlying library for building user interfaces with reusable components.
-  - Provides a smooth, interactive experience thanks to its virtual DOM and modern hooks.
-- **TypeScript**
-  - A superset of JavaScript that adds types (labels for data).
-  - Helps catch errors early during development and makes the code easier to maintain.
-- **CSS (globals.css & theme.css)**
-  - **globals.css** applies base styles (fonts, colors, resets) across the entire app.
-  - **dashboard/theme.css** defines the look and feel specific to the dashboard area.
-  - This separation keeps styles organized and avoids accidental style conflicts.
+**What we use on the user-facing side and why**
 
-By combining these tools, we have a clear structure (Next.js folders for pages and layouts), safer code (TypeScript), and flexible styling with vanilla CSS.
+- **Next.js 15 (App Router)**
+  - A popular web framework that gives us both pages and backend endpoints in one project. It makes development faster and helps deliver pages more quickly to users.
+  - Supports server-side rendering and static site generation, which makes your app load faster and feel more responsive.
+
+- **React 19 & TypeScript**
+  - React is the library that builds dynamic user interfaces. TypeScript adds typed checks so we catch mistakes early and maintain a reliable codebase.
+
+- **Tailwind CSS v4**
+  - A utility-first styling tool that lets us design interfaces quickly by applying small, reusable CSS classes.
+  - Speeds up development and keeps the final styles consistent across the app.
+
+- **Shadcn/ui components**
+  - A set of pre-built, accessible UI elements that match Tailwind’s design system.
+  - Helps us achieve a clean, "Apple-grade" look without building every button and form from scratch.
+
+- **Built-in Theming (Light/Dark Mode)**
+  - Users can switch between light and dark themes effortlessly, giving the app a polished, modern feel.
 
 ## 2. Backend Technologies
-The backend handles data, user accounts, and the logic behind the scenes. Our choices here are:
+
+**How we handle data, logic, and user requests**
 
 - **Next.js API Routes**
-  - Allows us to write server-side code (`route.ts` files) alongside our frontend in the same project.
-  - Runs on Node.js, so we can handle requests like sign-up, sign-in, and data fetching in one place.
-- **Node.js Runtime**
-  - The JavaScript environment on the server that executes our API routes.
-- **bcrypt** (npm package)
-  - A library for hashing passwords securely before storing them.
-  - Ensures that even if someone got access to our data, raw passwords aren’t visible.
-- **(Optional) NextAuth.js or JWT**
-  - While this starter kit shows a custom authentication flow, it can easily integrate services like NextAuth.js for email-based login or JWT (JSON Web Tokens) for stateless sessions.
+  - Lets us create server-side endpoints inside the same codebase as the frontend. We’ll use these endpoints for:
+    - **Zer0 Engine** (calculating token scores)  
+    - **Alerts Engine** (evaluating alert conditions)  
+    - **Automation Engine** (running user-defined workflows)
 
-These components work together to receive user credentials, verify or store them securely, manage sessions or tokens, and deliver protected data back to the frontend.
+- **Better Auth + Custom Whop JWT Middleware**
+  - The template ships with a ready-to-go authentication flow using Better Auth. We extend this with a custom middleware that:
+    - Validates JWT tokens issued by Whop (your subscription and payment provider).  
+    - Checks the user’s subscription tier to control access to paid features.
+
+- **Drizzle ORM + PostgreSQL**
+  - **Drizzle ORM** offers type-safe database queries, so your code and database stay in sync.  
+  - **PostgreSQL** is a reliable, scalable relational database for storing:
+    - User profiles and subscription data  
+    - Definitions of alert rules and automation rules  
+    - Usage logs and quotas
 
 ## 3. Infrastructure and Deployment
-Infrastructure covers where and how we host the app, as well as how changes get delivered:
 
-- **Git & GitHub**
-  - Version control system (Git) and remote hosting (GitHub) keep track of all code changes and allow team collaboration.
-- **Vercel (or Netlify)**
-  - A popular hosting service optimized for Next.js, with one-click deployments and global content delivery.
-  - Automatically rebuilds and deploys the site whenever code is pushed to the main branch.
-- **GitHub Actions (CI/CD)**
-  - Automates tasks like linting (ESLint), formatting (Prettier), and running any tests you add.
-  - Ensures that only clean, tested code goes live.
+**Where the app lives and how it gets updated**
 
-Together, these tools provide a reliable, scalable setup where every code change is tested and deployed quickly, with minimal manual work.
+- **Version Control: Git & GitHub**
+  - Every change is tracked, reviewed, and merged through pull requests for safe collaboration.
+
+- **Continuous Integration/Continuous Deployment (CI/CD)**
+  - Set up with GitHub Actions to run tests and build previews automatically whenever you push code.
+
+- **Containerized Development: Docker & Docker Compose**
+  - Provides a consistent local environment with:
+    - A Postgres database  
+    - (Optional) A Redis service for caching and background jobs
+
+- **Hosting**
+  - **Vercel** for deploying the frontend and serverless API routes—offering global CDN, automatic SSL, and seamless Next.js support.
+  - **Fly.io** (or a similar service) for running background workers that:
+    - Process scheduled tasks (e.g., checking alerts)  
+    - Handle long-running jobs outside of Vercel’s serverless limits
 
 ## 4. Third-Party Integrations
-While this starter kit is minimal by design, it already includes or can easily add:
 
-- **bcrypt**
-  - For secure password hashing (included as an npm dependency).
-- **NextAuth.js** (optional)
-  - A full-featured authentication library supporting email/password, OAuth, and more.
-- **Sentry or LogRocket** (optional)
-  - For real-time error tracking and performance monitoring in production.
+**External services that add key features**
 
-These integrations help extend the app’s capabilities without building every feature from scratch.
+- **Whop**
+  - Manages user subscriptions and billing. We use its JWT tokens to protect premium features.
+
+- **Helius & Birdeye**
+  - Blockchain data providers for fetching Solana token information and on-chain events used in the scoring engine.
+
+- **Redis (with BullMQ or node-cron)**
+  - Acts as a fast in-memory store for:
+    - Caching frequently requested data  
+    - Running job queues for the Alerts Engine
+
+- **Real-Time Notifications (optional)**
+  - **Socket.io**, **Pusher**, or **Ably** can be added if you need live updates or in-app notifications.
+
+- **Error Monitoring & Logging**
+  - **Sentry** (or a similar tool) tracks and alerts on runtime errors, helping you fix issues quickly.
 
 ## 5. Security and Performance Considerations
-We’ve baked in several measures to keep users safe and the app running smoothly:
 
-Security:
-- Passwords are never stored in plain text—bcrypt hashes them with a random salt.
-- API routes can implement CSRF protection and input validation to block malicious requests.
-- Session tokens or cookies are marked secure and HttpOnly to prevent theft via JavaScript.
+**How we keep data safe and the app running smoothly**
 
-Performance:
-- Server-side rendering (SSR) and static site generation (SSG) in Next.js deliver pages faster.
-- Code splitting and lazy-loaded components ensure users only download what they need.
-- Global CSS and theme files are small and cached by the browser for quick repeat visits.
+- **Authentication & Authorization**
+  - Secure login using JWTs and server-side validation in middleware.  
+  - Role- and tier-based access control to protect premium features.
 
-These strategies work together to give users a fast, secure experience every time.
+- **Secure Data Handling**
+  - Environment variables store secrets (API keys, database URLs) outside the code.
+  - HTTPS enforced by Vercel ensures encrypted communication.
+
+- **Performance Optimizations**
+  - Server-side rendering for initial page loads and client-side navigation for a snappy feel.
+  - Caching with Redis reduces repeated external API calls.
+  - Image and asset optimization built into Next.js minimizes download sizes.
 
 ## 6. Conclusion and Overall Tech Stack Summary
-In building **codeguide-starter**, we chose technologies that:
 
-- Align with modern web standards (Next.js, React, TypeScript).
-- Provide a clear, file-based project structure for rapid onboarding.
-- Offer built-in support for server-side rendering, API routes, and static assets.
-- Emphasize security through password hashing, session management, and safe defaults.
-- Enable easy scaling and future enhancements via modular code and optional integrations.
+We chose this stack to give you:
 
-This stack strikes a balance between simplicity for newcomers and flexibility for experienced teams. It accelerates development of a secure authentication flow and a polished dashboard, while leaving room to plug in databases, test suites, and advanced features as the project grows.
+- **Speed of development:** Next.js, Tailwind CSS, and Shadcn/ui let you build features fast.
+- **Reliability and scalability:** TypeScript, Drizzle ORM, and PostgreSQL ensure data integrity and maintainability.
+- **Ease of deployment:** Docker, GitHub Actions, and Vercel/Fly.io make it straightforward to ship updates.
+- **Extensibility:** Modular structure (/app, /components, /lib, /db) lets you plug in new services like real-time notifications or additional analytics.
+
+By combining these technologies, the **zer0-automation-suite** starter becomes a solid, end-to-end foundation—letting you focus on your unique business logic (Zer0 Engine, Alerts, Automations) and deliver a polished, production-ready SaaS product.
