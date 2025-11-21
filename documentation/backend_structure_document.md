@@ -1,179 +1,167 @@
-# Backend Structure Document
+# Backend Structure Document for zer0-automation-suite
 
-This document outlines the backend architecture, hosting, and infrastructure for the **codeguide-starter** project. It uses plain language so anyone can understand how the backend is set up and how it supports the application.
+This document outlines the backend setup for the zer0-automation-suite, also known as the Zer0 Automation Suite & Safety Scanner. It details the architecture, database, APIs, hosting, infrastructure, security, monitoring, and maintenance in everyday language, ensuring clarity for any reader.
 
 ## 1. Backend Architecture
 
-- **Framework and Design Pattern**
-  - We use **Next.js API Routes** to handle all server-side logic. These routes live alongside the frontend code in the same repository, making development and deployment simpler.
-  - The backend follows a **layered pattern**:
-    1. **API Layer**: Receives requests (login, registration, data fetch).  
-    2. **Service Layer**: Contains the core business logic (user validation, password hashing).  
-    3. **Data Access Layer**: Talks to the database via a simple ORM (e.g., Prisma or TypeORM).
+### Overall Design
+- We use a **unified Next.js 15 (App Router)** codebase that houses both frontend pages and backend API routes.  
+- Core services (like scoring, alert evaluation, and wallet analysis) are implemented as modular services in a `/lib` folder.  
+- We follow a **service-oriented pattern**, where each service is independent, testable, and replaced easily if needed.
 
-- **Scalability**
-  - Stateless API routes can scale horizontally—new instances can spin up on demand.  
-  - We can add caching or a message queue (e.g., Redis or RabbitMQ) without changing the core code.
+### Frameworks and Patterns
+- **Next.js API Routes** provide server-side endpoints in the same project.  
+- **TypeScript** ensures type safety end to end.  
+- **Drizzle ORM** offers a type-safe layer for database interactions.  
+- **Docker Compose** for a consistent local environment (PostgreSQL, Redis, app, and worker).
 
-- **Maintainability**
-  - Code for each feature is grouped by route (authentication, dashboard).  
-  - A service layer separates complex logic from request handling.
-
-- **Performance**
-  - Lightweight Node.js handlers keep response times low.  
-  - Future use of database connection pooling and Redis for caching repeated queries.
+### Scalability, Maintainability, Performance
+- **Scalability:** Vercel auto-scales API routes; Fly.io or similar runs background workers that can be scaled independently.  
+- **Maintainability:** Clear separation: UI components in `/components`, business logic in `/lib`, API endpoints in `/app/api`, schema in `/db`.  
+- **Performance:** Caching via Redis, server components for faster data fetching, and global CDN for static assets.
 
 ## 2. Database Management
 
-- **Database Choice**
-  - We recommend **PostgreSQL** for structured data and reliable transactions.  
-  - In-memory caching can be added later with **Redis** for session tokens or frequently read data.
+### Technology and Type
+- We use **PostgreSQL**, a relational SQL database.  
+- **Drizzle ORM** manages schema definitions, migrations, and queries with TypeScript.
 
-- **Data Storage and Access**
-  - Use an ORM like **Prisma** or **TypeORM** to map JavaScript/TypeScript objects to database tables.
-  - Connection pooling ensures efficient use of database connections under load.
-  - Migrations track schema changes over time, keeping development, staging, and production in sync.
+### Data Structure and Access
+- Data is organized into tables for users, alerts, automations, usage quotas, and marketplace templates.  
+- We run migrations via Drizzle to evolve the schema as features grow.  
+- A connection pool (e.g., `pg-pool`) ensures efficient database connections.
 
-- **Data Practices**
-  - Passwords are never stored in plain text—they are salted and hashed with **bcrypt** before saving.
-  - All outgoing data is typed and validated to prevent malformed records.
+### Data Practices
+- Regular **backups** and **read replicas** (if needed) protect against data loss and distribute read load.  
+- **Indexing** on frequently queried columns (e.g., user ID, token address) for faster lookups.
 
 ## 3. Database Schema
 
-### Human-Readable Format
+Below is a human-readable overview followed by SQL for PostgreSQL.
 
-- **Users**
-  - **id**: Unique identifier  
-  - **email**: User’s email address (unique)  
-  - **password_hash**: Securely hashed password  
-  - **created_at**: Account creation timestamp
+### Human-Readable Schema
+- **User**: Stores login credentials, Whop subscription tier, and profile info.  
+- **AlertRule**: User-defined conditions (e.g., token price drop).  
+- **AutomationRule**: Configurations for workflows and actions.  
+- **UserUsage**: Tracks API calls, alerts triggered, and automation runs against subscription limits.  
+- **MarketplaceTemplate**: Prebuilt automation blueprints users can import.
 
-- **Sessions**
-  - **id**: Unique session record  
-  - **user_id**: Links to a user  
-  - **token**: Random string for authentication  
-  - **expires_at**: When the token stops working  
-  - **created_at**: When the session was created
-
-- **DashboardItems** *(optional for dynamic data)*
-  - **id**: Unique record  
-  - **title**: Item title  
-  - **content**: Item details  
-  - **created_at**: When the item was added
-
-### SQL Schema (PostgreSQL)
+### PostgreSQL Schema (SQL)
 ```sql
--- Users table
-CREATE TABLE users (
+CREATE TABLE "User" (
   id SERIAL PRIMARY KEY,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+  email TEXT UNIQUE NOT NULL,
+  password_hash TEXT NOT NULL,
+  whop_subscription_tier TEXT NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Sessions table
-CREATE TABLE sessions (
+CREATE TABLE AlertRule (
   id SERIAL PRIMARY KEY,
-  user_id INT REFERENCES users(id) ON DELETE CASCADE,
-  token VARCHAR(255) UNIQUE NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+  user_id INT REFERENCES "User"(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  condition JSONB NOT NULL,
+  is_active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Dashboard items table
-CREATE TABLE dashboard_items (
+CREATE TABLE AutomationRule (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES "User"(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  workflow JSONB NOT NULL,
+  version INT DEFAULT 1,
+  is_active BOOLEAN DEFAULT TRUE,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE UserUsage (
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES "User"(id) ON DELETE CASCADE,
+  month_year TEXT NOT NULL,
+  api_calls INT DEFAULT 0,
+  alerts_triggered INT DEFAULT 0,
+  automations_run INT DEFAULT 0,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TABLE MarketplaceTemplate (
   id SERIAL PRIMARY KEY,
   title TEXT NOT NULL,
-  content TEXT,
-  created_at TIMESTAMPTZ DEFAULT now()
+  description TEXT,
+  workflow JSONB NOT NULL,
+  created_by INT REFERENCES "User"(id),
+  created_at TIMESTAMPTZ DEFAULT NOW()
 );
-```  
+```
 
 ## 4. API Design and Endpoints
 
-- **Approach**: We follow a **RESTful** style, grouping related endpoints under `/api` directories.
+### Approach
+- We follow a **RESTful** style within Next.js API Routes.  
+- Each route lives under `/app/api` and serves JSON responses.  
+- Custom middleware validates Whop JWT on protected routes.
 
-- **Key Endpoints**
-  - `POST /api/auth/register`  
-    • Accepts `{ email, password }`  
-    • Creates a new user and issues a session token  
-  - `POST /api/auth/login`  
-    • Accepts `{ email, password }`  
-    • Verifies credentials and returns a session token  
-  - `POST /api/auth/logout`  
-    • Invalidates the session token on the server  
-  - `GET /api/dashboard/data`  
-    • Requires a valid session  
-    • Returns user-specific data or dashboard items  
-
-- **Communication**
-  - Frontend sends JSON requests; backend replies with JSON and appropriate HTTP status codes.  
-  - Protected routes check for a valid session token (in cookies or Authorization header).
+### Key Endpoints
+- **POST /api/auth/login**: Handle login, issue session cookie or JWT.  
+- **GET /api/score**: Accepts a token address, orchestrates data fetch from external services, returns Zer0Score.  
+- **POST /api/alerts**: Create a new alert rule.  
+- **GET /api/alerts**: List users existing alerts.  
+- **PUT /api/alerts/:id**: Update an alert rule.  
+- **DELETE /api/alerts/:id**: Deactivate an alert rule.  
+- **POST /api/automations**: Save a new automation workflow.  
+- **GET /api/automations**: List automations.  
+- **POST /api/marketplace/import**: Import a template into users automations.  
+- **WebSocket /realtime** (optional): Push real-time notifications.
 
 ## 5. Hosting Solutions
 
-- **Cloud Provider**:  
-  - **Vercel** (recommended) offers seamless Next.js deployments, auto-scaling, and built-in CDN.  
-  - Alternatively, **Netlify** or any Node.js-capable host will work.
+### Cloud Providers
+- **Vercel** hosts the Next.js frontend and API routes.  
+- A **Fly.io** (or similar) service runs background workers for the Alerts Engine.  
+- **Docker Compose** is used locally.
 
-- **Benefits**
-  - **Reliability**: Global servers and failover across regions.  
-  - **Scalability**: Auto-scale serverless functions based on traffic.  
-  - **Cost-Effectiveness**: Pay-per-use model means low cost for small projects.
+### Benefits
+- **Reliability:** Vercel’s global network and automatic failover.  
+- **Scalability:** Automatic scaling of serverless functions and isolated workers.  
+- **Cost-effectiveness:** Pay-per-use on Vercel, predictable pricing for workers.
 
 ## 6. Infrastructure Components
 
-- **Load Balancer**
-  - Provided by the hosting platform—distributes API requests across function instances.
-
-- **CDN (Content Delivery Network)**
-  - Vercel’s global edge network caches static assets (CSS, JS, images) for faster page loads.
-
-- **Caching**
-  - **Redis** (optional) for session storage or caching dashboard queries to reduce database load.
-
-- **Object Storage**
-  - For file uploads or backups, integrate with AWS S3 or similar services.
-
-- **Message Queue**
-  - In future, use **RabbitMQ** or **Kafka** for background tasks (e.g., email notifications).
+- **Load Balancer:** Handled by Vercel’s edge network.  
+- **Caching:** Redis stores intermediate data (e.g., recent scores, alert matches) and powers BullMQ queues.  
+- **Message Queue:** BullMQ (built on Redis) manages scheduled alert checks.  
+- **Content Delivery Network (CDN):** Vercel’s global CDN for static assets and Next.js pages.  
+- **Worker Process:** A container running a cron or BullMQ worker handles background tasks (alerts evaluation, workflow execution).  
+- **WebSockets:** Optional real-time layer via Socket.io or a managed service (Pusher, Ably) for in-app notifications.
 
 ## 7. Security Measures
 
-- **Authentication & Authorization**
-  - Passwords hashed with **bcrypt** and salted.  
-  - Session tokens stored in secure, HttpOnly cookies or Authorization headers.  
-  - Protected endpoints verify tokens before proceeding.
-
-- **Data Encryption**
-  - **HTTPS/TLS** encrypts data in transit.  
-  - Database connections use SSL to encrypt data between the app and the database.
-
-- **Input Validation**
-  - Every incoming request is validated (e.g., valid email format, password length) to prevent SQL injection or other attacks.
-
-- **Web Security Best Practices**
-  - Enable **CORS** policies to limit allowed origins.  
-  - Use **CSRF tokens** or same-site cookies to prevent cross-site requests.  
-  - Set secure headers with **Helmet** or a similar middleware.
+- **Authentication:** Custom middleware validates Whop JWT; fallback to Better Auth session for local dev.  
+- **Authorization:** Middleware enforces subscription tier limits (API quotas, alert count).  
+- **Data Encryption:** TLS for data in transit; PostgreSQL encryption at rest (cloud provider default).  
+- **Secure Headers:** Helmet-like headers via custom Next.js middleware.  
+- **Environment Variables:** Secrets stored in Vercel and worker service dashboards, not in code.  
+- **Rate Limiting:** Throttle requests per user to protect against abuse.
 
 ## 8. Monitoring and Maintenance
 
-- **Performance Monitoring**
-  - Integrate **Sentry** or **LogRocket** for real-time crash reporting and performance tracing.  
-  - Use Vercel’s built-in analytics to track request latencies and error rates.
+### Monitoring Tools
+- **Sentry:** Captures errors and performance issues in API routes and worker processes.  
+- **Vercel Analytics:** Tracks overall traffic, latency, and HTTP error rates.  
+- **Redis Monitoring:** Built-in Redis dashboards or external tools (e.g., RedisInsight) for cache health.
 
-- **Logging**
-  - Structured logs (JSON) for all API requests and errors, shipped to a log management service like **Datadog** or **Logflare**.
-
-- **Health Checks**
-  - Define a `/health` endpoint that returns a 200 status if the service is up and the database is reachable.
-
-- **Maintenance Strategies**
-  - Automated migrations run on deploy to keep the database schema up to date.  
-  - Scheduled dependency audits and security scans (e.g., `npm audit`).
-  - Regular backups of the database (daily or weekly depending on usage).
+### Maintenance Strategies
+- **Automated Backups:** Scheduled nightly dumps of PostgreSQL.  
+- **Schema Migrations:** Managed via Drizzle migration scripts.  
+- **Dependency Updates:** Regular audits and upgrade cycles.  
+- **CI/CD Pipeline:** Vercel deploys on push to main; pull requests trigger tests.  
+- **Health Checks:** Worker endpoint or cron job pings to ensure the background service is running.
 
 ## 9. Conclusion and Overall Backend Summary
 
-The backend for **codeguide-starter** is built on Next.js API Routes and Node.js, paired with PostgreSQL for data and optional Redis for caching. It follows a clear layered architecture that keeps code easy to maintain and extend. With RESTful endpoints for authentication and data, secure practices like password hashing and HTTPS, and hosting on Vercel for scalability and global performance, this setup meets the project’s goals for a fast, secure, and developer-friendly foundation. Future enhancements—such as background job queues, advanced monitoring, or richer data models—can be added without disrupting the core structure.
+The zer0-automation-suite backend uses Next.js API Routes, TypeScript, Drizzle ORM, and PostgreSQL to deliver a scalable, maintainable, and high-performance foundation. Redis and BullMQ power real-time alerting and background jobs. Hosting on Vercel and Fly.io ensures reliability and cost effectiveness. Security measures like JWT validation, TLS encryption, and rate limiting protect user data. Monitoring tools (Sentry, Vercel Analytics) and maintenance processes (automated backups, migrations) keep the system healthy. Together, these components align perfectly with the projects goals: a production-grade "Zapier for Solana" that is robust, extensible, and easy to maintain.
